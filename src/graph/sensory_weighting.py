@@ -6,7 +6,7 @@ for the design decision behind this.
 
 import pandas as pd
 
-from src.graph.snapping import nearest_row
+from src.graph.snapping import nearest_row, nearest_row_indexed
 
 # Real quartile boundaries from Toronto's full "Traffic Volumes - Multimodal
 # Intersection Turning Movement Counts" dataset (6,421 intersections,
@@ -34,19 +34,28 @@ def crowding_level(count_u, count_v):
     return bucket[0]
 
 
-def edge_crowding(G, u, v, candidate_rows, max_distance_m=200):
+def edge_crowding(G, u, v, candidate_rows, max_distance_m=200, index=None):
     """Return the crowding level for edge (u, v), or None if either endpoint
     has no real pedestrian-count match within max_distance_m.
 
     Snaps each endpoint to the nearest real-world record in candidate_rows
-    (e.g. Toronto pedestrian-volume rows) via nearest_row(), rather than
-    guessing a value for coverage the real data doesn't actually have.
+    (e.g. Toronto pedestrian-volume rows), rather than guessing a value for
+    coverage the real data doesn't actually have.
+
+    If a prebuilt spatial index (snapping.build_spatial_index()) is passed
+    via index, uses that for an O(log n) lookup instead of the O(n) linear
+    scan in nearest_row() -- candidate_rows is still accepted either way so
+    existing callers/tests that only pass a small row list keep working.
     """
     u_latlon = (G.nodes[u]["y"], G.nodes[u]["x"])
     v_latlon = (G.nodes[v]["y"], G.nodes[v]["x"])
 
-    u_match = nearest_row(u_latlon, candidate_rows, max_distance_m=max_distance_m)
-    v_match = nearest_row(v_latlon, candidate_rows, max_distance_m=max_distance_m)
+    if index is not None:
+        u_match = nearest_row_indexed(u_latlon, index, max_distance_m=max_distance_m)
+        v_match = nearest_row_indexed(v_latlon, index, max_distance_m=max_distance_m)
+    else:
+        u_match = nearest_row(u_latlon, candidate_rows, max_distance_m=max_distance_m)
+        v_match = nearest_row(v_latlon, candidate_rows, max_distance_m=max_distance_m)
 
     if u_match is None or v_match is None:
         return None

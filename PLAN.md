@@ -1,7 +1,7 @@
 # AccessPath — Project Plan
 
-> **Status:** Planning / learning phase (started 2026-11-10) · **Owner:** Nikan Eidi · **Type:** Personal project (safe to publish on public GitHub)
-> **Code lives in its own repo:** `~/Desktop/Nikan/accesspath` → later `github.com/NikanEidi/accesspath`. This folder (in nikan-career-assistant) holds a pointer to the plan only.
+> **Status:** Built and tested, now extending (started 2026-11-10) · **Owner:** Nikan Eidi · **Type:** Personal project (public GitHub)
+> **Code lives in its own repo:** `~/Desktop/Nikan/accesspath` → pushed and public at `github.com/NikanEidi/accesspath`. This folder (in nikan-career-assistant) holds a pointer to the plan only.
 
 ## 1. What we are building
 
@@ -23,6 +23,7 @@ An accessibility-aware route-finding system. Given a start and end point, it fin
 | 3 | **Routing** (`src/routing/`) | Dijkstra and A* pathfinding over the graph, with accessibility profiles (e.g. wheelchair, stroller) that penalize or exclude certain edges |
 | 4 | **Accessibility prediction for untagged edges** (`src/ml/`) | Baseline: a classifier (Random Forest / Logistic Regression) predicting likely accessibility from an edge's own attributes (`highway`, `surface`, `street_count`). Stretch: a Graph Neural Network that also uses neighboring-edge/node structure, compared against the baseline on held-out, geographically-split real tagged edges |
 | 5 | **Visualization** (`visualize/`) | Plot the road graph and a found route on a real map (e.g. with `folium` or `plotly`) |
+| 6 | **Sensory/cognitive-load weighting** (`src/graph/sensory_weighting.py`, `src/graph/snapping.py`) | A second, separate weighting dimension for crowding/noise/construction avoidance — distinct from physical accessibility — built on real Toronto pedestrian-volume data snapped onto the graph, with its own routing functions mirroring Module 3's shape |
 
 ## 3. Engineering ideas that make it real (not a toy)
 
@@ -42,17 +43,23 @@ An accessibility-aware route-finding system. Given a start and end point, it fin
 - `scikit-learn` — baseline classifier (Random Forest)
 - `torch` — hand-rolled GCN in plain PyTorch (no PyTorch Geometric — lighter install, and the message-passing math is implemented directly rather than calling a library black box)
 - `matplotlib` — graph/route/matrix visualization
-- `pytest` — automated test suite (31 tests, offline, against the synthetic Clearwell city)
+- `scipy` — `cKDTree` spatial index for fast nearest-neighbor lookups (Module 6's crowding snapping)
+- `pytest` — automated test suite (68 tests, offline, against the synthetic Clearwell city and real-data-shaped fixtures)
 
 ## 5. Datasets
 
 - OpenStreetMap (via `osmnx`) for the road/sidewalk graph, accessibility tags, and the labels for the accessibility-prediction task itself (the ~178 real tagged edges found in Downtown Toronto — too sparse/imbalanced to reliably validate the GNN-vs-baseline comparison on its own, see `notes/06`/`notes/07`).
 - **Clearwell** — a fully synthetic, hand-designed benchmark city (`src/data/synthetic_city.py`, 8 neighborhoods), built to give the pipeline sufficient, controlled data once real coverage proved insufficient. Clearly labeled as synthetic everywhere it's used; never presented as real-world validation.
+- **City of Toronto Open Data** (via the CKAN API) — real pedestrian-volume counts at 6,421 intersections (`traffic-volumes-at-intersections-for-all-modes`), used for the sensory/cognitive-load crowding dimension. Real, current data, not synthetic — see `notes/11` and `research/sensory-accessibility-ontario.md`.
 
 ## 6. Learning notes
 
-See `notes/` in the actual repo (`~/Desktop/Nikan/accesspath/notes/`), numbered from `00` to `10` (`07` is prediction-free — a pure research/dataset-search note with no matching notebook), one concept per file, in Nikan's own words — covers Haversine, graphs and shortest-path algorithms, the OSM data model, regression vs. GNN, the synthetic Clearwell city, and two real debugging stories (a train/test split leaking the label, and a checkerboard pattern that was both a trivial feature-proxy and adversarial for GNN message-passing).
+See `notes/` in the actual repo (`~/Desktop/Nikan/accesspath/notes/`), numbered from `00` to `12`, one concept per file, in Nikan's own words — covers Haversine, graphs and shortest-path algorithms, the OSM data model, regression vs. GNN, the synthetic Clearwell city, two real debugging stories (a train/test split leaking the label, and a checkerboard pattern that was both a trivial feature-proxy and adversarial for GNN message-passing), the start of the sensory/cognitive-load extension (real Toronto crowding data, snapping it onto the graph, `sensory_weight()`, and validating it on the real Downtown Toronto graph), and fixing that extension's real performance problem with a KD-tree spatial index.
 
-## 7. Current state (2026-11-12)
+## 7. Current state (2026-11-30)
 
-All 5 modules are built and tested end to end. `tests/` has 31 passing `pytest` tests covering weighting, routing, the synthetic city, and 4 deliberately adversarial edge-case neighborhoods (construction closures, dead ends, untagged stairs, a disconnected island) — building those exposed and fixed two real gaps in `accessibility_weight` (no handling for temporary `construction` closures, no fallback for untagged `highway: steps`). The GNN-vs-baseline comparison on Clearwell's Riverside District is done and honestly reported as inconclusive (GNN 0.65 vs. baseline 0.67 accuracy, fixed seed) rather than cherry-picking a favorable unseeded run — see `notes/09`. Ready for public GitHub publishing.
+All 5 original modules are built, tested, and pushed to public GitHub. The sensory/cognitive-load extension (Module 6) is also built: real Toronto pedestrian-volume data pulled, bucketed into crowding levels, and snapped onto the real OSM graph; `sensory_weight()` built with its own penalty scale kept deliberately separate from `accessibility_weight()`'s; `apply_sensory_weights()`/`find_low_sensory_route()` validated on both a toy graph and the real ~14,123-node Downtown Toronto graph (confirmed sensory-aware routing picks a genuinely different route than plain shortest-path on real data).
+
+**Fixed the real performance problem from the last update:** the real-graph crowding lookup was a 42m34s linear scan (checking all 6,421 pedestrian rows per edge endpoint). Added `build_spatial_index()`/`nearest_row_indexed()` (`src/graph/snapping.py`) — a `scipy.spatial.cKDTree` built once over an equirectangular-projected (lat/lon -> local flat meters) version of the data, turning each lookup from O(n) into O(log n). `edge_crowding()`/`apply_sensory_weights()` now use it (building the index once, not per edge), while staying backward-compatible with the old linear path for small/toy inputs. Correctness proven with 5 new tests (including a 300-row/50-query randomized comparison against the original linear search, not just hand-picked cases) — all 68 tests pass. See `notes/12`.
+
+Open items: haven't re-measured the real-graph wall-clock time end-to-end since adding the index (the Overpass mirror used to fetch the graph was down when I tried) — correctness is proven, the real "X min -> Y sec" number is a follow-up, not a blocker. `nearest_node_id()` (the other snapping direction) is still a linear scan, not yet a bottleneck. Construction/noise dimensions still untouched, and still no `profile` parameter to compose physical + sensory weights together for someone who needs both.

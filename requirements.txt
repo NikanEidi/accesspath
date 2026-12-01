@@ -1,6 +1,7 @@
 osmnx
 networkx
 geopy
+scipy
 scikit-learn
 folium
 pandas

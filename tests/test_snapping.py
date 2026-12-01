@@ -1,6 +1,13 @@
+import random
+
 import networkx as nx
 
-from src.graph.snapping import nearest_node_id, nearest_row
+from src.graph.snapping import (
+    build_spatial_index,
+    nearest_node_id,
+    nearest_row,
+    nearest_row_indexed,
+)
 
 
 def _toy_graph():
@@ -75,3 +82,69 @@ def test_nearest_row_returns_none_beyond_max_distance():
 def test_nearest_row_returns_none_for_empty_candidates():
     target = (43.61, -79.40)
     assert nearest_row(target, []) is None
+
+
+# --- build_spatial_index / nearest_row_indexed -----------------------------
+#
+# These exist to speed up nearest_row() (see notes/12) -- the correctness bar
+# is that nearest_row_indexed() must return the exact same row nearest_row()
+# would, just faster. Every test below checks the indexed version against
+# toy cases first, then a larger randomized comparison against the linear
+# version directly, since a subtly wrong KD-tree projection could still look
+# plausible on a couple of hand-picked points.
+
+def test_nearest_row_indexed_matches_linear_search_on_toy_rows():
+    rows = _toy_rows()
+    index = build_spatial_index(rows)
+    target = (43.61, -79.40)  # close to "busy corner"
+
+    linear_match = nearest_row(target, rows)
+    indexed_match = nearest_row_indexed(target, index)
+
+    assert indexed_match["location_name"] == linear_match["location_name"]
+
+
+def test_nearest_row_indexed_respects_max_distance():
+    rows = _toy_rows()
+    index = build_spatial_index(rows)
+    # Same out-of-coverage Scarborough point used in the linear-search test above.
+    target = (43.7732636699038, -79.2200726425321)
+
+    assert nearest_row_indexed(target, index, max_distance_m=200) is None
+
+
+def test_nearest_row_indexed_within_max_distance_still_matches():
+    rows = _toy_rows()
+    index = build_spatial_index(rows)
+    target = (43.61, -79.40)
+
+    linear_match = nearest_row(target, rows, max_distance_m=5000)
+    indexed_match = nearest_row_indexed(target, index, max_distance_m=5000)
+
+    assert indexed_match["location_name"] == linear_match["location_name"]
+
+
+def test_nearest_row_indexed_matches_linear_search_on_many_random_points():
+    # A bigger, randomized check: build a few hundred rows scattered around
+    # Downtown Toronto's real coordinate range, then compare the indexed vs.
+    # linear result on 50 random query points. If the index's projection or
+    # tree logic were subtly wrong, this is the kind of test likely to catch
+    # it even when the small hand-picked cases above happen to pass.
+    rng = random.Random(42)  # fixed seed -- same reasoning as notes/09's GNN comparison
+
+    rows = [
+        {
+            "location_name": f"row-{i}",
+            "latitude": rng.uniform(43.63, 43.72),
+            "longitude": rng.uniform(-79.45, -79.35),
+            "total_pedestrian": rng.randint(0, 5000),
+        }
+        for i in range(300)
+    ]
+    index = build_spatial_index(rows)
+
+    for _ in range(50):
+        target = (rng.uniform(43.63, 43.72), rng.uniform(-79.45, -79.35))
+        linear_match = nearest_row(target, rows)
+        indexed_match = nearest_row_indexed(target, index)
+        assert indexed_match["location_name"] == linear_match["location_name"]

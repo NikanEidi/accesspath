@@ -1,6 +1,7 @@
 import networkx as nx
 
 from src.graph.sensory_weighting import crowding_level, edge_crowding, sensory_weight
+from src.graph.snapping import build_spatial_index
 
 
 def test_crowding_level_low_for_two_quiet_endpoints():
@@ -50,6 +51,20 @@ def test_edge_crowding_is_none_when_one_endpoint_has_no_match():
 def test_edge_crowding_is_none_when_neither_endpoint_has_a_match():
     G = _toy_edge_graph()
     assert edge_crowding(G, "u", "v", [], max_distance_m=200) is None
+
+
+def test_edge_crowding_with_index_matches_without_index():
+    # The index path (used by apply_sensory_weights for real-sized data) must
+    # give the exact same answer as the linear path these other tests check --
+    # it's purely a speed optimization, never allowed to change the result.
+    G = _toy_edge_graph()
+    rows = _toy_candidate_rows()
+    index = build_spatial_index(rows)
+
+    without_index = edge_crowding(G, "u", "v", rows)
+    with_index = edge_crowding(G, "u", "v", rows, index=index)
+
+    assert with_index == without_index == "low"
 
 
 def test_sensory_weight_adds_no_penalty_for_low_crowding():
