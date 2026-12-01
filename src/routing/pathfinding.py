@@ -5,6 +5,7 @@ import networkx as nx
 from src.graph.weighting import accessibility_weight
 from src.graph.sensory_weighting import edge_crowding, sensory_weight
 from src.graph.snapping import build_spatial_index
+from src.routing.profile_weighting import compose_edge_weight
 
 
 def apply_accessibility_weights(G, weight_fn=accessibility_weight, attr_name="acc_weight"):
@@ -53,6 +54,54 @@ def apply_sensory_weights(G, candidate_rows, max_distance_m=200, attr_name="sens
 def find_low_sensory_route(G, source, target, candidate_rows, max_distance_m=200, attr_name="sensory_weight"):
     """Apply sensory weights to G and return the shortest low-crowding route."""
     apply_sensory_weights(G, candidate_rows, max_distance_m=max_distance_m, attr_name=attr_name)
+    path = nx.shortest_path(G, source=source, target=target, weight=attr_name)
+    cost = nx.shortest_path_length(G, source=source, target=target, weight=attr_name)
+    return path, cost
+
+
+def apply_profile_weights(G, candidate_rows, profile, max_distance_m=200, attr_name="profile_weight"):
+    """Compute and store a combined routing weight on every edge of G, in place,
+    according to a profile = {"need_accessibility": bool, "avoid_crowding": bool}.
+
+    Stores the accessibility and sensory components as their OWN separate edge
+    attributes too (acc_weight / sensory_weight, only for the dimensions the
+    profile actually asked for) -- never just the combined number -- so a
+    route decision can always be explained ("avoided because of stairs" vs.
+    "avoided because of crowding"), the same explainability principle
+    accessibility_weight() and sensory_weight() already follow on their own.
+    """
+    want_accessibility = bool(profile.get("need_accessibility"))
+    want_crowding = bool(profile.get("avoid_crowding"))
+
+    index = build_spatial_index(candidate_rows) if (want_crowding and candidate_rows) else None
+
+    acc_weights = {}
+    sensory_weights = {}
+    combined_weights = {}
+
+    for u, v, k, data in G.edges(keys=True, data=True):
+        if want_accessibility:
+            acc_weights[(u, v, k)] = accessibility_weight(data)
+
+        crowding = None
+        if want_crowding:
+            crowding = edge_crowding(G, u, v, candidate_rows, max_distance_m=max_distance_m, index=index)
+            sensory_weights[(u, v, k)] = sensory_weight(data, crowding)
+
+        combined_weights[(u, v, k)] = compose_edge_weight(data, crowding, profile)
+
+    if want_accessibility:
+        nx.set_edge_attributes(G, acc_weights, "acc_weight")
+    if want_crowding:
+        nx.set_edge_attributes(G, sensory_weights, "sensory_weight")
+    nx.set_edge_attributes(G, combined_weights, attr_name)
+
+    return G
+
+
+def find_profile_route(G, source, target, candidate_rows, profile, max_distance_m=200, attr_name="profile_weight"):
+    """Apply profile weights to G and return the shortest route for that profile."""
+    apply_profile_weights(G, candidate_rows, profile, max_distance_m=max_distance_m, attr_name=attr_name)
     path = nx.shortest_path(G, source=source, target=target, weight=attr_name)
     cost = nx.shortest_path_length(G, source=source, target=target, weight=attr_name)
     return path, cost
