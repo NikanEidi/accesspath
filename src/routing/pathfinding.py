@@ -71,6 +71,8 @@ def apply_profile_weights(G, candidate_rows, profile, max_distance_m=200, attr_n
     accessibility_weight() and sensory_weight() already follow on their own.
     """
     want_accessibility = bool(profile.get("need_accessibility"))
+    # avoid_crowding can be True/False or a severity in [0, 1] -- either way,
+    # any non-zero/non-False value means the dimension is active.
     want_crowding = bool(profile.get("avoid_crowding"))
 
     index = build_spatial_index(candidate_rows) if (want_crowding and candidate_rows) else None

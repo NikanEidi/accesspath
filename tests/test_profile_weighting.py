@@ -66,6 +66,69 @@ def test_hard_physical_barrier_dominates_over_crowding_when_both_apply():
     assert with_steps - without_steps >= 1000
 
 
+# --- avoid_crowding as a severity, not just True/False ----------------------
+
+def test_severity_one_matches_full_strength_true():
+    # Severity 1 must behave exactly like the old boolean True -- nobody's
+    # existing profile dict should change behavior just because severity
+    # exists now.
+    attrs = {"length": 50}
+    crowding = "high"  # +200 sensory penalty
+
+    with_true = compose_edge_weight(attrs, crowding, {"avoid_crowding": True})
+    with_severity_one = compose_edge_weight(attrs, crowding, {"avoid_crowding": 1})
+
+    assert with_true == with_severity_one
+
+
+def test_severity_zero_matches_false():
+    attrs = {"length": 50}
+    crowding = "high"
+
+    with_false = compose_edge_weight(attrs, crowding, {"avoid_crowding": False})
+    with_severity_zero = compose_edge_weight(attrs, crowding, {"avoid_crowding": 0})
+
+    assert with_false == with_severity_zero == 50
+
+
+def test_severity_scales_the_crowding_penalty_proportionally():
+    # Half severity -> half the crowding penalty, hand-checked, not just
+    # "less than full severity" (that alone wouldn't catch a wrong formula).
+    attrs = {"length": 50}
+    crowding = "high"  # sensory_weight gives base + 200
+    profile = {"avoid_crowding": 0.5}
+
+    result = compose_edge_weight(attrs, crowding, profile)
+
+    assert result == 50 + 200 * 0.5
+
+
+def test_higher_severity_never_gives_a_smaller_penalty():
+    attrs = {"length": 50}
+    crowding = "medium"
+
+    low = compose_edge_weight(attrs, crowding, {"avoid_crowding": 0.2})
+    high = compose_edge_weight(attrs, crowding, {"avoid_crowding": 0.9})
+
+    assert high >= low
+
+
+def test_find_profile_route_with_low_severity_takes_the_short_crowded_edge():
+    # A low severity shouldn't be enough to justify a 4x-longer detour --
+    # only a real physical barrier (need_accessibility) should ever force
+    # that, per test_find_profile_route_avoids_the_short_stairs_edge_when_accessibility_needed.
+    G = _toy_graph_with_steps_and_crowding()
+    rows = _busy_everywhere_rows()
+    # swap the steps for a plain crowded-but-walkable edge, since this test
+    # is about crowding tolerance, not physical accessibility
+    G["u"]["v"][0]["highway"] = "footway"
+    profile = {"need_accessibility": False, "avoid_crowding": 0.1}
+
+    path, cost = find_profile_route(G, "u", "v", rows, profile, max_distance_m=1000)
+
+    assert path == ["u", "v"]
+
+
 # --- apply_profile_weights / find_profile_route (graph-level) ---------------
 
 def _toy_graph_with_steps_and_crowding():

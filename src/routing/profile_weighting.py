@@ -22,10 +22,17 @@ def compose_edge_weight(attrs, crowding, profile):
     (full weight minus base) and only the base is added once at the end --
     that's the one subtlety this whole module exists to get right.
 
-    profile is a dict with two optional boolean flags:
-        {"need_accessibility": bool, "avoid_crowding": bool}
-    A flag left out behaves the same as False (that dimension contributes
-    no penalty). If neither flag is set, this just returns the base length.
+    profile is a dict:
+        {"need_accessibility": bool, "avoid_crowding": bool | float}
+    need_accessibility stays a hard boolean on purpose -- a physical barrier
+    (stairs, no wheelchair access) is a real wall, not a preference, so there
+    is no "avoid it 30% of the time" (see notes/11's "wall vs. preference"
+    distinction). avoid_crowding is different: crowding is a preference, so
+    it also accepts a severity in [0, 1] instead of just True/False -- 0 means
+    "don't care", 1 means today's full-strength avoidance, and anything in
+    between scales the crowding penalty proportionally. Passing True still
+    works and is treated as severity 1 (bool(True) == 1 in Python, so no
+    special-casing is needed). A flag left out behaves like 0/False.
     """
     base = attrs.get("length", 1)
 
@@ -33,8 +40,9 @@ def compose_edge_weight(attrs, crowding, profile):
     if profile.get("need_accessibility"):
         acc_penalty = accessibility_weight(attrs) - base
 
+    severity = profile.get("avoid_crowding", 0)
     sensory_penalty = 0
-    if profile.get("avoid_crowding"):
-        sensory_penalty = sensory_weight(attrs, crowding) - base
+    if severity:
+        sensory_penalty = (sensory_weight(attrs, crowding) - base) * severity
 
     return base + acc_penalty + sensory_penalty
