@@ -2,8 +2,12 @@ import networkx as nx
 
 from src.graph.weighting import accessibility_weight
 from src.graph.sensory_weighting import sensory_weight
+from src.graph.noise_weighting import noise_weight
+from src.graph.ward_lookup import load_wards
 from src.routing.profile_weighting import compose_edge_weight
 from src.routing.pathfinding import apply_profile_weights, find_profile_route
+
+WARDS_PATH = "data/wards-4326.geojson"
 
 
 # --- compose_edge_weight -----------------------------------------------------
@@ -201,6 +205,73 @@ def test_find_profile_route_takes_the_short_edge_when_neither_flag_is_set():
     profile = {"need_accessibility": False, "avoid_crowding": False}
 
     path, cost = find_profile_route(G, "u", "v", rows, profile, max_distance_m=1000)
+
+    assert path == ["u", "v"]
+    assert cost == 10
+
+
+# --- avoid_noise, the third dimension (real wards, real complaint counts) --
+
+def _toy_graph_loud_and_quiet_ward():
+    """u->v sits inside real ward 10 (Spadina-Fort York, the real busiest
+    noise ward); u->w->v detours through real ward 23 (Scarborough North,
+    the real quietest ward) -- genuine coordinates, not hand-tuned numbers.
+    """
+    G = nx.MultiDiGraph()
+    G.add_node("u", y=43.6426, x=-79.3871)   # CN Tower area, ward 10
+    G.add_node("v", y=43.6534, x=-79.3839)   # City Hall area, ward 10
+    G.add_node("w", y=43.8097, x=-79.2547)   # Scarborough North centroid, ward 23
+
+    G.add_edge("u", "v", 0, length=10)
+    G.add_edge("u", "w", 0, length=40)
+    G.add_edge("w", "v", 0, length=40)
+    return G
+
+
+def test_compose_edge_weight_scales_noise_penalty_by_severity():
+    attrs = {"length": 50}
+    full = compose_edge_weight(attrs, crowding=None, profile={"avoid_noise": 1}, noise="high")
+    half = compose_edge_weight(attrs, crowding=None, profile={"avoid_noise": 0.5}, noise="high")
+
+    assert full == 50 + 200  # NOISE_PENALTIES["high"]
+    assert half == 50 + 100
+
+
+def test_compose_edge_weight_without_avoid_noise_ignores_noise_entirely():
+    attrs = {"length": 50}
+    result = compose_edge_weight(attrs, crowding=None, profile={}, noise="high")
+    assert result == 50
+
+
+def test_apply_profile_weights_stores_noise_component_only_when_requested():
+    G = _toy_graph_loud_and_quiet_ward()
+    wards = load_wards(WARDS_PATH)
+    profile = {"avoid_noise": True}
+
+    apply_profile_weights(G, candidate_rows=[], profile=profile, wards=wards)
+
+    uv_data = G.get_edge_data("u", "v")[0]
+    assert "noise_weight" in uv_data
+    assert "acc_weight" not in uv_data
+    assert "sensory_weight" not in uv_data
+
+
+def test_find_profile_route_avoids_the_loud_ward_when_noise_matters():
+    G = _toy_graph_loud_and_quiet_ward()
+    wards = load_wards(WARDS_PATH)
+    profile = {"avoid_noise": True}
+
+    path, cost = find_profile_route(G, "u", "v", candidate_rows=[], profile=profile, wards=wards)
+
+    assert path == ["u", "w", "v"]  # longer, but through the real quiet ward
+
+
+def test_find_profile_route_takes_short_edge_when_noise_not_requested():
+    G = _toy_graph_loud_and_quiet_ward()
+    wards = load_wards(WARDS_PATH)
+    profile = {"avoid_noise": False}
+
+    path, cost = find_profile_route(G, "u", "v", candidate_rows=[], profile=profile, wards=wards)
 
     assert path == ["u", "v"]
     assert cost == 10

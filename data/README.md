@@ -7,6 +7,8 @@ Real road/sidewalk graphs are **not stored here** — they're downloaded on dema
 - **Ken Sturgeon Park, Newmarket** — first small test area (9 nodes, 22 edges).
 - **Financial District, Toronto** — first real coverage test (834 nodes, 2372 edges). 0 real `wheelchair: no` tags found here.
 - **Downtown Toronto** — larger-scale real test (14,123 nodes, 39,170 edges). 178 edges with a real `wheelchair` tag, 16 of them `wheelchair: no`, 25,518 with a `surface` tag. Used as the real-world labeled dataset for the Module 6 baseline classifier — found to be too small/imbalanced for a reliable classifier (see `notes/06-accessibility-prediction-baseline.md`).
+- **`wards-4326.geojson`** — the City of Toronto's own 25-ward boundary polygons (package `city-wards`, WGS84), downloaded once and committed since it's small (~1.1MB) and doesn't change often. Used by `src/graph/ward_lookup.py` for point-in-polygon lookups — the real geometry behind the noise dimension below.
+- **`ward_noise_complaints.py`** — real published noise-complaint counts per ward per year (2020-2023), transcribed from the City's own Noise By-Law review report (source link in the file). Ward-level, not point-level — there is no real point-level noise dataset for Toronto (checked directly, see `notes/15-noise-weighting.md`). Used by `src/graph/noise_weighting.py`.
 
 External datasets were researched as a second real-world source (Project Sidewalk, RampNet, City of Toronto Open Data) and none provided path-level wheelchair/curb-ramp accessibility data for Toronto — see `notes/07-external-dataset-search.md` for the full search and why each one didn't fit.
 

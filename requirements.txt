@@ -2,6 +2,7 @@ osmnx
 networkx
 geopy
 scipy
+shapely
 scikit-learn
 folium
 pandas
@@ -9,3 +10,5 @@ numpy
 matplotlib
 torch
 pytest
+fastapi
+uvicorn

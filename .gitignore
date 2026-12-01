@@ -25,6 +25,8 @@ data/*
 !data/.gitkeep
 !data/README.md
 !data/clearwell.json
+!data/wards-4326.geojson
+!data/ward_noise_complaints.py
 
 # OS / editor
 .DS_Store

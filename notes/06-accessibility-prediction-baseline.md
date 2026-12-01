@@ -38,7 +38,7 @@ Still 0.00 recall on class 0. This is the real finding: `class_weight` only help
 
 ## Takeaway
 
-- A high accuracy number can completely hide a model that's useless for the class that actually matters (the one we're trying to flag safely) — always check a per-class breakdown, not just the overall score, especially with imbalanced data.
+- A high accuracy number can completely hide a model that's useless for the class that actually matters (the one I'm trying to flag safely) — always check a per-class breakdown, not just the overall score, especially with imbalanced data.
 - `class_weight="balanced"` is a real tool, but it has a precondition: it rebalances the *importance* of existing examples, it doesn't manufacture new ones. With only 16 real-world examples of the minority class, no amount of reweighting fixes a fundamentally too-small sample.
 - This baseline is honestly not resume-ready yet — not because the code is wrong, but because the real-world data available right now isn't enough to support a reliable classifier for the minority class.
 
