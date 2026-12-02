@@ -32,3 +32,7 @@ Eight neighborhoods, each designed to isolate one specific test:
 Building the last three (Construction Zone, Stairs-Only Zone) exposed two real gaps in `accessibility_weight` — no handling for `construction` tags, and no fallback for untagged `highway: steps` — both fixed as part of adding these neighborhoods (see `notes/10-edge-case-neighborhoods.md`).
 
 Clearly labeled as a synthetic benchmark everywhere it's used (notes, résumé-facing descriptions) — it validates that the pipeline (weighting → routing → GNN vs. baseline) works correctly under controlled, sufficient data, which the real-world data couldn't support on its own. Not a substitute for real-world validation, which stays documented as a known, honest limitation (see `notes/07`).
+
+### Place names (`src/data/clearwell_names.py`)
+
+Clearwell's real identifiers are grid coordinates like `ot_1_2` — fine for code, meaningless to a person. Each node also has one deterministic, generated, creative name (e.g. `"Lantern St & Cobblestone Ave, Old Town"`), built from themed word lists per neighborhood rather than typed by hand, so all 126 nodes get a real name with zero collisions (verified by `build_name_maps()` at runtime, not just assumed). Exposed through the API (`GET /places`, and `GET /route` accepts a name or an id). See `notes/16-clearwell-place-names.md`.
